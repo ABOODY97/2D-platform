@@ -1,0 +1,301 @@
+using System.Collections;
+using UnityEngine;
+using UnityEngine.SceneManagement; // لإعادة تحميل المرحلة من البداية
+using DreamNoms.HeartSystem;
+using DreamNoms.HeartSystem.EventSystem;
+using DreamNoms.HeartSystem.Effect;
+
+public class PlayerHealth : MonoBehaviour
+{
+    [Header("ربط نظام القلوب (HeartContainer)")]
+    [SerializeField] private HealthController healthController;
+    [SerializeField] private HeartEvents heartEvents;
+    [SerializeField] private HeartEffectSystem heartEffectSystem;
+
+    [Header("تأثيرات القلوب (من Create > Heart Effects)")]
+    [SerializeField] private HeartEffectSO damageBlinkEffect;
+    [SerializeField] private HeartEffectSO lowHealthBlinkEffect;
+
+    [Header("إعدادات اهتزاز القلوب عند الكسر")]
+    [SerializeField] private float uiShakeDuration = 0.2f;
+    [SerializeField] private float uiShakeStrength = 10f;
+
+    [Header("إعدادات الضرر والعودة للـ Checkpoint")]
+    [SerializeField] private float invincibilityTime = 1.2f;
+    [SerializeField] private float hurtBounceForce = 6f;
+    [SerializeField] private Transform respawnPoint;
+
+    [Header("إعدادات الموت الدرامي والانفجار")]
+    [SerializeField] private GameObject deathBloodPrefab;
+    [SerializeField] private float deathBuildupDuration = 0.85f; // مدة تصاعد الاهتزاز قبل الانفجار
+    [SerializeField] private float startShakeIntensity = 0.05f;
+    [SerializeField] private float endShakeIntensity = 0.45f;
+    [SerializeField] private float explosionShakeIntensity = 0.65f;
+    [SerializeField] private float restartDelay = 1.0f;          // مهلة رؤية الانفجار قبل إعادة المرحلة
+
+    private bool isInvincible = false;
+    private bool isDead = false;
+    private bool isLowHealth = false;
+
+    private SpriteRenderer sr;
+    private Rigidbody2D rb;
+    private PlayerMovement playerMovement;
+    private Animator anim;
+    private CameraFollow cameraFollow;
+
+    private RectTransform heartsRect;
+    private Vector2 heartsOriginalPos;
+    private Coroutine uiFeedbackCoroutine;
+
+    void Awake()
+    {
+        sr = GetComponent<SpriteRenderer>();
+        rb = GetComponent<Rigidbody2D>();
+        playerMovement = GetComponent<PlayerMovement>();
+        anim = GetComponent<Animator>();
+        cameraFollow = FindFirstObjectByType<CameraFollow>();
+
+        if (healthController == null || !healthController.gameObject.scene.IsValid())
+            healthController = FindFirstObjectByType<HealthController>();
+
+        if (heartEvents == null || !heartEvents.gameObject.scene.IsValid())
+            heartEvents = FindFirstObjectByType<HeartEvents>();
+
+        if (heartEffectSystem == null || !heartEffectSystem.gameObject.scene.IsValid())
+            heartEffectSystem = FindFirstObjectByType<HeartEffectSystem>();
+
+        if (respawnPoint == null)
+        {
+            GameObject rp = GameObject.Find("RespawnPoint");
+            if (rp != null) respawnPoint = rp.transform;
+        }
+
+        if (healthController != null)
+        {
+            heartsRect = healthController.GetComponent<RectTransform>();
+            if (heartsRect != null)
+                heartsOriginalPos = heartsRect.anchoredPosition;
+        }
+    }
+
+    private void OnEnable()
+    {
+        if (heartEvents == null) return;
+
+        heartEvents.OnDeath += HandleDeath;
+        heartEvents.OnEnteredLowHealth += HandleLowHealthEnter;
+        heartEvents.OnExitLowHealth += HandleLowHealthExit;
+    }
+
+    private void OnDisable()
+    {
+        if (heartEvents == null) return;
+
+        heartEvents.OnDeath -= HandleDeath;
+        heartEvents.OnEnteredLowHealth -= HandleLowHealthEnter;
+        heartEvents.OnExitLowHealth -= HandleLowHealthExit;
+    }
+
+    public void TakeDamage(float amount, bool forceRespawn = false)
+    {
+        if (isDead) return;
+        if (isInvincible && !forceRespawn) return;
+        if (healthController == null) return;
+
+        healthController.TakeDamage(amount);
+
+        // إذا وصلت القلوب إلى 0 فسينفّذ HandleDeath تلقائياً
+        if (isDead) return;
+
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.PlayHurt();
+
+        if (cameraFollow != null)
+        {
+            cameraFollow.StartShake(0.15f, 0.2f);
+            cameraFollow.ZoomPunch(-0.25f);
+        }
+
+        if (uiFeedbackCoroutine != null)
+            StopCoroutine(uiFeedbackCoroutine);
+        uiFeedbackCoroutine = StartCoroutine(HeartBreakFeedback());
+
+        // ما دام لديك قلوب متبقية -> السقوط يعيدك لآخر Checkpoint
+        if (forceRespawn)
+        {
+            TeleportToRespawn();
+        }
+        else if (rb != null)
+        {
+            rb.linearVelocity = new Vector2(rb.linearVelocity.x, hurtBounceForce);
+        }
+
+        StopCoroutine(nameof(InvincibilityFlash));
+        StartCoroutine(InvincibilityFlash());
+    }
+
+    private void HandleDeath()
+    {
+        if (isDead) return;
+        isDead = true;
+        isLowHealth = false;
+
+        StopAllCoroutines();
+        if (heartsRect != null) heartsRect.anchoredPosition = heartsOriginalPos;
+        if (heartEffectSystem != null) heartEffectSystem.StopAllEffects();
+
+        StartCoroutine(DeathSequence());
+    }
+
+    private IEnumerator DeathSequence()
+    {
+        // 1. تجميد حركة اللاعب وفيزيائيته لحظة الموت
+        if (playerMovement != null) playerMovement.enabled = false;
+        if (anim != null) anim.enabled = false;
+        if (rb != null)
+        {
+            rb.linearVelocity = Vector2.zero;
+            rb.simulated = false;
+        }
+        if (sr != null) sr.enabled = true;
+
+        // 2. تشغيل اهتزاز الكاميرا التصاعدي وصوت التوتر
+        if (cameraFollow != null)
+            cameraFollow.StartEscalatingShake(deathBuildupDuration, startShakeIntensity, endShakeIntensity);
+
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.PlayDeathBuildup();
+
+        // اهتزاز جسم اللاعب واحمراره تدريجياً لبناء التوتر قبل الانفجار
+        Vector3 deathPos = transform.position;
+        Color originalColor = (sr != null) ? sr.color : Color.white;
+        float elapsed = 0f;
+
+        while (elapsed < deathBuildupDuration)
+        {
+            float t = elapsed / deathBuildupDuration;
+
+            Vector2 playerShake = Random.insideUnitCircle * Mathf.Lerp(0.02f, 0.16f, t);
+            transform.position = deathPos + new Vector3(playerShake.x, playerShake.y, 0f);
+
+            if (sr != null)
+                sr.color = Color.Lerp(originalColor, Color.red, t);
+
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+
+        // 3. لحظة الانفجار: إخفاء اللاعب + إطلاق البارتكل الأحمر + صوت الانفجار + صدمة كاميرا عنيفة
+        transform.position = deathPos;
+        if (sr != null) sr.enabled = false;
+
+        if (deathBloodPrefab != null)
+            Instantiate(deathBloodPrefab, deathPos, Quaternion.identity);
+
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.PlayExplosion();
+
+        if (cameraFollow != null)
+            cameraFollow.StartShake(0.25f, explosionShakeIntensity);
+
+        // 4. انتظار قصير لمشاهدة الانفجار ثم إعادة المرحلة بالكامل من البداية
+        yield return new WaitForSeconds(restartDelay);
+
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    private void HandleLowHealthEnter()
+    {
+        isLowHealth = true;
+        if (heartEffectSystem != null && lowHealthBlinkEffect != null)
+            heartEffectSystem.BeginEffect(lowHealthBlinkEffect);
+    }
+
+    private void HandleLowHealthExit()
+    {
+        isLowHealth = false;
+        if (heartEffectSystem != null && lowHealthBlinkEffect != null)
+            heartEffectSystem.StopEffect(lowHealthBlinkEffect);
+    }
+
+    private void TeleportToRespawn()
+    {
+        if (rb != null) rb.linearVelocity = Vector2.zero;
+        if (respawnPoint != null) transform.position = respawnPoint.position;
+    }
+
+    private IEnumerator HeartBreakFeedback()
+    {
+        if (heartEffectSystem != null && damageBlinkEffect != null)
+            heartEffectSystem.BeginEffect(damageBlinkEffect);
+
+        float elapsed = 0f;
+        while (elapsed < uiShakeDuration)
+        {
+            if (heartsRect != null)
+            {
+                Vector2 randomOffset = Random.insideUnitCircle * uiShakeStrength;
+                heartsRect.anchoredPosition = heartsOriginalPos + randomOffset;
+            }
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+
+        if (heartsRect != null)
+            heartsRect.anchoredPosition = heartsOriginalPos;
+
+        if (heartEffectSystem != null && damageBlinkEffect != null)
+            heartEffectSystem.StopEffect(damageBlinkEffect);
+
+        if (isLowHealth && heartEffectSystem != null && lowHealthBlinkEffect != null)
+            heartEffectSystem.BeginEffect(lowHealthBlinkEffect);
+    }
+
+    private IEnumerator InvincibilityFlash()
+    {
+        isInvincible = true;
+        float elapsed = 0f;
+
+        while (elapsed < invincibilityTime)
+        {
+            if (sr != null) sr.enabled = !sr.enabled;
+            yield return new WaitForSeconds(0.1f);
+            elapsed += 0.1f;
+        }
+
+        if (sr != null) sr.enabled = true;
+        isInvincible = false;
+    }
+    public bool Heal(float amount)
+    {
+        if (isDead || healthController == null) return false;
+
+        var hcType = healthController.GetType();
+
+        // إذا كانت القلوب ممتلئة بالفعل (3/3) لا نستهلك القلب الموجود على الأرض
+        var curProp = hcType.GetProperty("CurrentHealth") ?? hcType.GetProperty("currentHealth");
+        var maxProp = hcType.GetProperty("MaxHealth") ?? hcType.GetProperty("maxHealth");
+        if (curProp != null && maxProp != null)
+        {
+            float current = System.Convert.ToSingle(curProp.GetValue(healthController));
+            float max = System.Convert.ToSingle(maxProp.GetValue(healthController));
+            if (current >= max) return false;
+        }
+
+        var healMethod = hcType.GetMethod("Heal")
+                      ?? hcType.GetMethod("AddHealth")
+                      ?? hcType.GetMethod("RestoreHealth");
+
+        if (healMethod != null)
+            healMethod.Invoke(healthController, new object[] { amount });
+        else
+            healthController.TakeDamage(-amount);
+
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.PlayCheckpoint();
+
+        return true;
+    }
+
+
+}
