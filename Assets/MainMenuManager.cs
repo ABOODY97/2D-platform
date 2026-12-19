@@ -16,7 +16,6 @@ public class MainMenuManager : MonoBehaviour
     [SerializeField] private GameObject mainPanel;
     [SerializeField] private GameObject levelsPanel;
     [SerializeField] private GameObject optionsPanel;
-    [SerializeField] private GameObject controlsPanel;
 
     [Header("أزرار المراحل العشر (1 إلى 10)")]
     [SerializeField] private Button[] levelButtons;
@@ -43,6 +42,8 @@ public class MainMenuManager : MonoBehaviour
 
     void Start()
     {
+        HardcoreMode.IsHardcoreActive = false;
+
         ShowMainPanel();
         SetupLevelButtons();
         InitializeOptions();
@@ -55,15 +56,15 @@ public class MainMenuManager : MonoBehaviour
         if (mainPanel != null) mainPanel.SetActive(true);
         if (levelsPanel != null) levelsPanel.SetActive(false);
         if (optionsPanel != null) optionsPanel.SetActive(false);
-        if (controlsPanel != null) controlsPanel.SetActive(false);
     }
 
     public void OpenLevelsPanel()
     {
+        HardcoreMode.IsHardcoreActive = false;
+
         if (mainPanel != null) mainPanel.SetActive(false);
         if (levelsPanel != null) levelsPanel.SetActive(true);
         if (optionsPanel != null) optionsPanel.SetActive(false);
-        if (controlsPanel != null) controlsPanel.SetActive(false);
         SetupLevelButtons();
     }
 
@@ -72,15 +73,13 @@ public class MainMenuManager : MonoBehaviour
         if (mainPanel != null) mainPanel.SetActive(false);
         if (levelsPanel != null) levelsPanel.SetActive(false);
         if (optionsPanel != null) optionsPanel.SetActive(true);
-        if (controlsPanel != null) controlsPanel.SetActive(false);
     }
 
-    public void OpenControlsPanel()
+    // اربط هذه الدالة بزر HARDCORE في القائمة الرئيسية
+    public void StartHardcoreMode()
     {
-        if (mainPanel != null) mainPanel.SetActive(false);
-        if (levelsPanel != null) levelsPanel.SetActive(false);
-        if (optionsPanel != null) optionsPanel.SetActive(false);
-        if (controlsPanel != null) controlsPanel.SetActive(true);
+        HardcoreMode.IsHardcoreActive = true;
+        LoadLevel(1);
     }
 
     public void ExitGame()

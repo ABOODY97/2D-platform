@@ -1,6 +1,7 @@
 using System.Collections;
+using System.Reflection;
 using UnityEngine;
-using UnityEngine.SceneManagement; // لإعادة تحميل المرحلة من البداية
+using UnityEngine.SceneManagement;
 using DreamNoms.HeartSystem;
 using DreamNoms.HeartSystem.EventSystem;
 using DreamNoms.HeartSystem.Effect;
@@ -27,15 +28,16 @@ public class PlayerHealth : MonoBehaviour
 
     [Header("إعدادات الموت الدرامي والانفجار")]
     [SerializeField] private GameObject deathBloodPrefab;
-    [SerializeField] private float deathBuildupDuration = 0.85f; // مدة تصاعد الاهتزاز قبل الانفجار
+    [SerializeField] private float deathBuildupDuration = 0.85f;
     [SerializeField] private float startShakeIntensity = 0.05f;
     [SerializeField] private float endShakeIntensity = 0.45f;
     [SerializeField] private float explosionShakeIntensity = 0.65f;
-    [SerializeField] private float restartDelay = 1.0f;          // مهلة رؤية الانفجار قبل إعادة المرحلة
+    [SerializeField] private float restartDelay = 1.0f;
 
     private bool isInvincible = false;
     private bool isDead = false;
     private bool isLowHealth = false;
+    private float missingHealth = 0f;
 
     private SpriteRenderer sr;
     private Rigidbody2D rb;
@@ -103,8 +105,8 @@ public class PlayerHealth : MonoBehaviour
         if (healthController == null) return;
 
         healthController.TakeDamage(amount);
+        missingHealth += amount;
 
-        // إذا وصلت القلوب إلى 0 فسينفّذ HandleDeath تلقائياً
         if (isDead) return;
 
         if (AudioManager.Instance != null)
@@ -120,7 +122,6 @@ public class PlayerHealth : MonoBehaviour
             StopCoroutine(uiFeedbackCoroutine);
         uiFeedbackCoroutine = StartCoroutine(HeartBreakFeedback());
 
-        // ما دام لديك قلوب متبقية -> السقوط يعيدك لآخر Checkpoint
         if (forceRespawn)
         {
             TeleportToRespawn();
@@ -149,7 +150,6 @@ public class PlayerHealth : MonoBehaviour
 
     private IEnumerator DeathSequence()
     {
-        // 1. تجميد حركة اللاعب وفيزيائيته لحظة الموت
         if (playerMovement != null) playerMovement.enabled = false;
         if (anim != null) anim.enabled = false;
         if (rb != null)
@@ -159,14 +159,12 @@ public class PlayerHealth : MonoBehaviour
         }
         if (sr != null) sr.enabled = true;
 
-        // 2. تشغيل اهتزاز الكاميرا التصاعدي وصوت التوتر
         if (cameraFollow != null)
             cameraFollow.StartEscalatingShake(deathBuildupDuration, startShakeIntensity, endShakeIntensity);
 
         if (AudioManager.Instance != null)
             AudioManager.Instance.PlayDeathBuildup();
 
-        // اهتزاز جسم اللاعب واحمراره تدريجياً لبناء التوتر قبل الانفجار
         Vector3 deathPos = transform.position;
         Color originalColor = (sr != null) ? sr.color : Color.white;
         float elapsed = 0f;
@@ -185,7 +183,6 @@ public class PlayerHealth : MonoBehaviour
             yield return null;
         }
 
-        // 3. لحظة الانفجار: إخفاء اللاعب + إطلاق البارتكل الأحمر + صوت الانفجار + صدمة كاميرا عنيفة
         transform.position = deathPos;
         if (sr != null) sr.enabled = false;
 
@@ -198,10 +195,16 @@ public class PlayerHealth : MonoBehaviour
         if (cameraFollow != null)
             cameraFollow.StartShake(0.25f, explosionShakeIntensity);
 
-        // 4. انتظار قصير لمشاهدة الانفجار ثم إعادة المرحلة بالكامل من البداية
         yield return new WaitForSeconds(restartDelay);
 
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        if (HardcoreMode.IsHardcoreActive)
+        {
+            HardcoreMode.HandleHardcoreDeath();
+        }
+        else
+        {
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        }
     }
 
     private void HandleLowHealthEnter()
@@ -266,30 +269,32 @@ public class PlayerHealth : MonoBehaviour
         if (sr != null) sr.enabled = true;
         isInvincible = false;
     }
+
     public bool Heal(float amount)
     {
         if (isDead || healthController == null) return false;
 
-        var hcType = healthController.GetType();
+        // 1. منع الشفاء إذا لم يفقد اللاعب أي قلب
+        if (missingHealth <= 0.01f) return false;
 
-        // إذا كانت القلوب ممتلئة بالفعل (3/3) لا نستهلك القلب الموجود على الأرض
-        var curProp = hcType.GetProperty("CurrentHealth") ?? hcType.GetProperty("currentHealth");
-        var maxProp = hcType.GetProperty("MaxHealth") ?? hcType.GetProperty("maxHealth");
-        if (curProp != null && maxProp != null)
+        // 2. فحص إضافي عبر Reflection للمتغيرات والخصائص الخاصة والعامة
+        if (IsAtFullHealth())
         {
-            float current = System.Convert.ToSingle(curProp.GetValue(healthController));
-            float max = System.Convert.ToSingle(maxProp.GetValue(healthController));
-            if (current >= max) return false;
+            missingHealth = 0f;
+            return false;
         }
 
-        var healMethod = hcType.GetMethod("Heal")
-                      ?? hcType.GetMethod("AddHealth")
-                      ?? hcType.GetMethod("RestoreHealth");
+        var hcType = healthController.GetType();
+        var healMethod = hcType.GetMethod("Heal", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                      ?? hcType.GetMethod("AddHealth", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                      ?? hcType.GetMethod("RestoreHealth", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
 
         if (healMethod != null)
             healMethod.Invoke(healthController, new object[] { amount });
         else
             healthController.TakeDamage(-amount);
+
+        missingHealth = Mathf.Max(0f, missingHealth - amount);
 
         if (AudioManager.Instance != null)
             AudioManager.Instance.PlayCheckpoint();
@@ -297,5 +302,38 @@ public class PlayerHealth : MonoBehaviour
         return true;
     }
 
+    private bool IsAtFullHealth()
+    {
+        var hcType = healthController.GetType();
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
 
+        float current = -1f;
+        float max = -1f;
+
+        string[] currentNames = { "CurrentHealth", "currentHealth", "Health", "health", "CurrentHearts", "currentHearts" };
+        string[] maxNames = { "MaxHealth", "maxHealth", "MaxHearts", "maxHearts" };
+
+        foreach (string name in currentNames)
+        {
+            var prop = hcType.GetProperty(name, flags);
+            if (prop != null) { current = System.Convert.ToSingle(prop.GetValue(healthController)); break; }
+
+            var field = hcType.GetField(name, flags);
+            if (field != null) { current = System.Convert.ToSingle(field.GetValue(healthController)); break; }
+        }
+
+        foreach (string name in maxNames)
+        {
+            var prop = hcType.GetProperty(name, flags);
+            if (prop != null) { max = System.Convert.ToSingle(prop.GetValue(healthController)); break; }
+
+            var field = hcType.GetField(name, flags);
+            if (field != null) { max = System.Convert.ToSingle(field.GetValue(healthController)); break; }
+        }
+
+        if (current >= 0f && max > 0f)
+            return current >= max - 0.01f;
+
+        return false;
+    }
 }
