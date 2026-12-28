@@ -146,6 +146,12 @@ public static class WardrobeSkinSetupTool
             needsSave = true;
         }
 
+        if (importer.maxTextureSize < 2048)
+        {
+            importer.maxTextureSize = 2048;
+            needsSave = true;
+        }
+
         // Special handling for 01_Default/preview.png: match existing Player.png first frame slice
         if (isDefaultPreview)
         {
@@ -234,7 +240,21 @@ public static class WardrobeSkinSetupTool
         dataProvider.InitSpriteEditorDataProvider();
 
         SpriteRect[] existing = dataProvider.GetSpriteRects();
-        if (existing != null && existing.Length == frameCount && !forceSave)
+        bool rectsMatch = existing != null && existing.Length == frameCount;
+        if (rectsMatch)
+        {
+            for (int i = 0; i < frameCount; i++)
+            {
+                Rect expectedRect = new Rect(i * frameSize, 0, frameSize, frameSize);
+                if (existing[i].rect != expectedRect)
+                {
+                    rectsMatch = false;
+                    break;
+                }
+            }
+        }
+
+        if (rectsMatch && !forceSave)
             return;
 
         SpriteRect[] rects = new SpriteRect[frameCount];

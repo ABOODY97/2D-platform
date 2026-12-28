@@ -62,6 +62,19 @@ public class UIButtonEffect : MonoBehaviour,
         }
     }
 
+    public void CopySettingsFrom(UIButtonEffect source)
+    {
+        if (source == null || source == this)
+            return;
+
+        hoverScale = source.hoverScale;
+        pressScale = source.pressScale;
+        animationSpeed = source.animationSpeed;
+        clickSound = source.clickSound;
+        hoverSound = source.hoverSound;
+        volumeMultiplier = source.volumeMultiplier;
+    }
+
     private bool IsInteractable()
     {
         return button == null || button.interactable;

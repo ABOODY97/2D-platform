@@ -19,6 +19,13 @@ BLINKSTEP WARDROBE SKINS — HOW TO ADD NEW SKINS (e.g., Nano Banana)
        "requiredStars": 10
    }
 
+   To require 100% completion (all built levels cleared with 3/3 stars):
+   {
+       "displayName": "Ghost",
+       "requiredStars": 0,
+       "unlockCondition": "complete100"
+   }
+
    If skin.json is omitted, the name is derived from the folder name and
    the star cost scales automatically.
 

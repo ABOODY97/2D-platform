@@ -155,6 +155,23 @@ public class WardrobeUI : MonoBehaviour
         {
             RefreshLaunchButtonLabel();
             EnsureMenuPlayerSynced();
+            SyncLaunchButtonEffect();
+        }
+    }
+
+    private void SyncLaunchButtonEffect()
+    {
+        if (launchButtonObj == null || !launchButtonObj.TryGetComponent(out UIButtonEffect launchFx))
+            return;
+
+        MainMenuManager menuManager = FindFirstObjectByType<MainMenuManager>();
+        if (menuManager == null)
+            return;
+
+        UIButtonEffect reference = menuManager.GetReferenceButtonEffect();
+        if (reference != null)
+        {
+            launchFx.CopySettingsFrom(reference);
         }
     }
 

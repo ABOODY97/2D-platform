@@ -40,6 +40,11 @@ public class MainMenuManager : MonoBehaviour
     private bool isVsyncOn = false;
     private readonly int[] fpsOptions = { 120, 60, 30 };
 
+    void Awake()
+    {
+        ApplyConsistentButtonEffects();
+    }
+
     void Start()
     {
         HardcoreMode.IsHardcoreActive = false;
@@ -47,6 +52,46 @@ public class MainMenuManager : MonoBehaviour
         ShowMainPanel();
         SetupLevelButtons();
         InitializeOptions();
+    }
+
+    public UIButtonEffect GetReferenceButtonEffect()
+    {
+        if (optionsPanel == null)
+            return null;
+
+        UIButtonEffect[] effects = optionsPanel.GetComponentsInChildren<UIButtonEffect>(true);
+        return (effects != null && effects.Length > 0) ? effects[0] : null;
+    }
+
+    private void ApplyConsistentButtonEffects()
+    {
+        UIButtonEffect reference = GetReferenceButtonEffect();
+
+        ApplyButtonEffectsInPanel(mainPanel, reference);
+        ApplyButtonEffectsInPanel(optionsPanel, reference);
+        ApplyButtonEffectsInPanel(levelsPanel, reference);
+    }
+
+    private static void ApplyButtonEffectsInPanel(GameObject panel, UIButtonEffect reference)
+    {
+        if (panel == null)
+            return;
+
+        Button[] buttons = panel.GetComponentsInChildren<Button>(true);
+        foreach (Button btn in buttons)
+        {
+            if (btn == null) continue;
+
+            if (!btn.TryGetComponent(out UIButtonEffect fx))
+            {
+                fx = btn.gameObject.AddComponent<UIButtonEffect>();
+            }
+
+            if (reference != null && fx != reference)
+            {
+                fx.CopySettingsFrom(reference);
+            }
+        }
     }
 
     // ================= التنقل بين القوائم =================

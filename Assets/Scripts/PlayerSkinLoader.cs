@@ -123,6 +123,11 @@ public class PlayerSkinLoader : MonoBehaviour
         if (raw == null)
             return null;
 
+        if (raw.texture != null && raw.texture.filterMode != FilterMode.Point)
+        {
+            raw.texture.filterMode = FilterMode.Point;
+        }
+
         float rawWorldHeight = raw.bounds.size.y;
         if (rawWorldHeight <= 0.001f || Mathf.Abs(rawWorldHeight - targetWorldHeight) <= 0.05f)
             return raw;
