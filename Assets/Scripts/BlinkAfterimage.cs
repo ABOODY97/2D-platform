@@ -6,8 +6,9 @@ public class BlinkAfterimage : MonoBehaviour
     private Color startColor;
     private float lifetime = 0.18f;
     private float elapsed = 0f;
+    private bool useUnscaledTime = false;
 
-    public static BlinkAfterimage Spawn(SpriteRenderer source, Color tint, float duration = 0.18f)
+    public static BlinkAfterimage Spawn(SpriteRenderer source, Color tint, float duration = 0.18f, bool useUnscaledTime = false)
     {
         if (source == null || source.sprite == null)
             return null;
@@ -30,13 +31,14 @@ public class BlinkAfterimage : MonoBehaviour
         afterimage.startColor = tint;
         afterimage.lifetime = Mathf.Max(0.01f, duration);
         afterimage.elapsed = 0f;
+        afterimage.useUnscaledTime = useUnscaledTime;
 
         return afterimage;
     }
 
     void Update()
     {
-        elapsed += Time.deltaTime;
+        elapsed += useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
         float t = Mathf.Clamp01(elapsed / lifetime);
 
         if (sr != null)

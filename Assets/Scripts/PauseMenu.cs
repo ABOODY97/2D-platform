@@ -56,7 +56,7 @@ public class PauseMenu : MonoBehaviour
 
     void Update()
     {
-        if (LevelSummaryUI.IsOpen) return;
+        if (LevelSummaryUI.IsOpen || LevelFinish.IsVictorySequenceActive) return;
 
         if (Input.GetKeyDown(KeyCode.Escape))
         {

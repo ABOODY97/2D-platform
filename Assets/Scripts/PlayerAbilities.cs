@@ -67,6 +67,8 @@ public class PlayerAbilities : MonoBehaviour
 
     void Update()
     {
+        if (PauseMenu.IsPaused || LevelFinish.IsVictorySequenceActive) return;
+
         // تحديث عداد السرعة
         if (speedCooldownTimer > 0f)
         {

@@ -20,6 +20,18 @@ public class PlayerMovement : MonoBehaviour
     public float MoveSpeed => moveSpeed;
     public float DefaultGravity => defaultGravity;
     public bool IsDashing { get; set; }
+    public bool IsInputLocked { get; private set; }
+
+    public void SetInputLocked(bool locked)
+    {
+        IsInputLocked = locked;
+        if (locked)
+        {
+            moveInput = 0f;
+            coyoteCounter = 0f;
+            jumpBufferCounter = 0f;
+        }
+    }
 
     private Rigidbody2D rb;
     private Animator anim;
@@ -62,7 +74,7 @@ public class PlayerMovement : MonoBehaviour
 
     void Update()
     {
-        if (PauseMenu.IsPaused) return;
+        if (PauseMenu.IsPaused || IsInputLocked) return;
 
         moveInput = Input.GetAxisRaw("Horizontal");
 
@@ -133,7 +145,7 @@ public class PlayerMovement : MonoBehaviour
 
     void FixedUpdate()
     {
-        if (IsDashing)
+        if (IsDashing || IsInputLocked)
         {
             wasGrounded = isGrounded;
             return;

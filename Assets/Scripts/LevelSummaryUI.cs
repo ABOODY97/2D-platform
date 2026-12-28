@@ -292,7 +292,7 @@ public class LevelSummaryUI : MonoBehaviour
         overlayRect.offsetMax = Vector2.zero;
 
         Image backdropImg = overlayRoot.AddComponent<Image>();
-        backdropImg.color = new Color(0.02f, 0.03f, 0.06f, 0.76f);
+        backdropImg.color = new Color(0.02f, 0.03f, 0.06f, 0.48f);
         backdropImg.raycastTarget = true;
 
         backdropGroup = overlayRoot.AddComponent<CanvasGroup>();
@@ -300,17 +300,18 @@ public class LevelSummaryUI : MonoBehaviour
         backdropGroup.interactable = false;
         backdropGroup.blocksRaycasts = true;
 
-        // Centered Summary Card
+        // Centered Summary Card (nudged upward so the dancing player stays clearly visible below)
         GameObject cardObj = new GameObject("SummaryCard");
         cardObj.transform.SetParent(overlayRoot.transform, false);
         cardRect = cardObj.AddComponent<RectTransform>();
         cardRect.anchorMin = new Vector2(0.5f, 0.5f);
         cardRect.anchorMax = new Vector2(0.5f, 0.5f);
         cardRect.pivot = new Vector2(0.5f, 0.5f);
+        cardRect.anchoredPosition = new Vector2(0f, 125f);
         cardRect.sizeDelta = new Vector2(600f, 440f);
 
         Image cardBg = cardObj.AddComponent<Image>();
-        cardBg.color = new Color(0.08f, 0.10f, 0.16f, 0.96f);
+        cardBg.color = new Color(0.08f, 0.10f, 0.16f, 0.88f);
         cardBg.raycastTarget = true;
 
         // Cyan top accent bar

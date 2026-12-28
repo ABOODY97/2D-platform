@@ -15,6 +15,7 @@ public class LevelRunTracker : MonoBehaviour
     private int deathCount = 0;
     private int trackedBuildIndex = -1;
     private bool pendingExplicitReset = false;
+    private bool isPausedForVictory = false;
     private bool isTimerRunning = false;
     private bool hasHandledInitialScene = false;
     private float currentBestTime = -1f;
@@ -107,6 +108,7 @@ public class LevelRunTracker : MonoBehaviour
             deathCount = 0;
             trackedBuildIndex = 0;
             pendingExplicitReset = false;
+            isPausedForVictory = false;
             isTimerRunning = false;
             currentBestTime = -1f;
             cachedPlayerHealth = null;
@@ -123,6 +125,7 @@ public class LevelRunTracker : MonoBehaviour
         }
 
         pendingExplicitReset = false;
+        isPausedForVictory = false;
         trackedBuildIndex = scene.buildIndex;
         cachedPlayerHealth = FindFirstObjectByType<PlayerHealth>();
         currentBestTime = GetBestTime(scene.buildIndex, HardcoreMode.IsHardcoreActive);
@@ -143,6 +146,7 @@ public class LevelRunTracker : MonoBehaviour
         bool shouldPause = PauseMenu.IsPaused
                            || SceneTransitionManager.IsTransitioning
                            || LevelSummaryUI.IsOpen
+                           || isPausedForVictory
                            || playerDead;
 
         isTimerRunning = !shouldPause;
@@ -168,10 +172,18 @@ public class LevelRunTracker : MonoBehaviour
         tracker.RefreshHudText();
     }
 
+    public static void PauseForVictory()
+    {
+        LevelRunTracker tracker = EnsureInstance();
+        tracker.isPausedForVictory = true;
+        tracker.isTimerRunning = false;
+    }
+
     public static void ResetRunForExplicitRestart()
     {
         LevelRunTracker tracker = EnsureInstance();
         tracker.pendingExplicitReset = true;
+        tracker.isPausedForVictory = false;
         tracker.elapsedTime = 0f;
         tracker.deathCount = 0;
         tracker.isTimerRunning = false;

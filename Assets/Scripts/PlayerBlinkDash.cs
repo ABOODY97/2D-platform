@@ -69,6 +69,15 @@ public class PlayerBlinkDash : MonoBehaviour
     {
         if (PauseMenu.IsPaused) return;
 
+        if (LevelFinish.IsVictorySequenceActive || (playerMovement != null && playerMovement.IsInputLocked))
+        {
+            if (isDashing)
+                EndDash();
+
+            SetBarVisible(false);
+            return;
+        }
+
         if (playerHealth != null && playerHealth.IsDead)
         {
             if (isDashing)

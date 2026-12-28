@@ -136,7 +136,7 @@ public class EnemyStompHintIndicator : MonoBehaviour
             return;
         }
 
-        if (PauseMenu.IsPaused || LevelSummaryUI.IsOpen || SceneTransitionManager.IsTransitioning)
+        if (PauseMenu.IsPaused || LevelSummaryUI.IsOpen || SceneTransitionManager.IsTransitioning || LevelFinish.IsVictorySequenceActive)
         {
             HideCue();
             return;

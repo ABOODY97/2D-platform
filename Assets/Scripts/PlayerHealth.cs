@@ -41,10 +41,16 @@ public class PlayerHealth : MonoBehaviour
 
     public bool IsDead => isDead;
     public bool IsDashInvulnerable { get; private set; }
+    public bool IsVictoryInvulnerable { get; private set; }
 
     public void SetDashInvulnerable(bool active)
     {
         IsDashInvulnerable = active;
+    }
+
+    public void SetVictoryInvulnerable(bool active)
+    {
+        IsVictoryInvulnerable = active;
     }
 
     private SpriteRenderer sr;
@@ -108,6 +114,9 @@ public class PlayerHealth : MonoBehaviour
 
     public void TakeDamage(float amount, bool forceRespawn = false)
     {
+        if (IsVictoryInvulnerable)
+            return;
+
         if (IsDashInvulnerable && !forceRespawn)
             return;
 

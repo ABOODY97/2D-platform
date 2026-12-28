@@ -167,7 +167,7 @@ public class LevelOneOnboardingUI : MonoBehaviour
             return;
         }
 
-        if (PauseMenu.IsPaused || LevelSummaryUI.IsOpen || SceneTransitionManager.IsTransitioning)
+        if (PauseMenu.IsPaused || LevelSummaryUI.IsOpen || SceneTransitionManager.IsTransitioning || LevelFinish.IsVictorySequenceActive)
         {
             SetPillVisible(false);
             return;
@@ -274,7 +274,7 @@ public class LevelOneOnboardingUI : MonoBehaviour
         if (hintText != null)
             hintText.text = StompHintText;
 
-        if (!PauseMenu.IsPaused && !LevelSummaryUI.IsOpen && !SceneTransitionManager.IsTransitioning)
+        if (!PauseMenu.IsPaused && !LevelSummaryUI.IsOpen && !SceneTransitionManager.IsTransitioning && !LevelFinish.IsVictorySequenceActive)
             SetPillVisible(true);
 
         if (pillGroup != null)
@@ -301,7 +301,7 @@ public class LevelOneOnboardingUI : MonoBehaviour
         else
         {
             UpdateStepText(currentStep);
-            if (!PauseMenu.IsPaused && !LevelSummaryUI.IsOpen && !SceneTransitionManager.IsTransitioning)
+            if (!PauseMenu.IsPaused && !LevelSummaryUI.IsOpen && !SceneTransitionManager.IsTransitioning && !LevelFinish.IsVictorySequenceActive)
                 SetPillVisible(true);
 
             yield return FadeAlpha(0f, 1f, FadeDuration);
