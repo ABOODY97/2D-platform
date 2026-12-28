@@ -154,7 +154,20 @@ public class WardrobeUI : MonoBehaviour
         if (isMainMenuScene)
         {
             RefreshLaunchButtonLabel();
+            EnsureMenuPlayerSynced();
         }
+    }
+
+    private static void EnsureMenuPlayerSynced()
+    {
+        GameObject menuPlayer = GameObject.Find("MenuPlayer");
+        if (menuPlayer == null)
+            return;
+
+        if (!menuPlayer.TryGetComponent(out PlayerSkinLoader loader))
+            loader = menuPlayer.AddComponent<PlayerSkinLoader>();
+
+        loader.RefreshEquippedSkin();
     }
 
     void Update()
@@ -306,6 +319,12 @@ public class WardrobeUI : MonoBehaviour
                 previewStatusText.text = "<color=#38E8FF>EQUIPPED</color>";
             else if (unlocked)
                 previewStatusText.text = "<color=#7CFF9B>UNLOCKED</color>";
+            else if (skin.Requires100Percent)
+            {
+                int earned = LevelStarManager.GetTotalStarsEarned();
+                int possible = LevelStarManager.GetTotalPossibleStars();
+                previewStatusText.text = $"<color=#FFD740>100% Completion ({earned}/{possible} \u2605)</color>";
+            }
             else
             {
                 int needed = Mathf.Max(0, skin.RequiredStars - LevelStarManager.GetTotalStarsEarned());
@@ -345,8 +364,17 @@ public class WardrobeUI : MonoBehaviour
         {
             SetPreviewSkin(skin, playDance: false);
 
-            int needed = Mathf.Max(1, skin.RequiredStars - LevelStarManager.GetTotalStarsEarned());
-            ShowTemporaryStatus($"<color=#FF6B6B>Need {needed} more star{(needed == 1 ? "" : "s")}!</color>");
+            if (skin.Requires100Percent)
+            {
+                int earned = LevelStarManager.GetTotalStarsEarned();
+                int possible = LevelStarManager.GetTotalPossibleStars();
+                ShowTemporaryStatus($"<color=#FF6B6B>Complete all levels 3/3 \u2605 (100%)! ({earned}/{possible})</color>");
+            }
+            else
+            {
+                int needed = Mathf.Max(1, skin.RequiredStars - LevelStarManager.GetTotalStarsEarned());
+                ShowTemporaryStatus($"<color=#FF6B6B>Need {needed} more star{(needed == 1 ? "" : "s")}!</color>");
+            }
 
             if (cardRef.ShakeRoutine != null)
                 StopCoroutine(cardRef.ShakeRoutine);
@@ -541,25 +569,40 @@ public class WardrobeUI : MonoBehaviour
             srRect.anchoredPosition = new Vector2(0f, -26f);
             srRect.sizeDelta = new Vector2(110f, 28f);
 
-            GameObject miniStarObj = new GameObject("MiniStar");
-            miniStarObj.transform.SetParent(starReqObj.transform, false);
-            RectTransform msRect = miniStarObj.AddComponent<RectTransform>();
-            msRect.anchoredPosition = new Vector2(-18f, 0f);
-            msRect.sizeDelta = new Vector2(22f, 22f);
-            Image msImg = miniStarObj.AddComponent<Image>();
-            msImg.sprite = starSprite;
-            msImg.preserveAspect = true;
-            msImg.raycastTarget = false;
+            if (skin.Requires100Percent)
+            {
+                CreateLabel(
+                    starReqObj.transform,
+                    "ReqText",
+                    "100%",
+                    20f,
+                    FontStyles.Bold,
+                    new Color(1f, 0.86f, 0.25f, 1f),
+                    Vector2.zero,
+                    new Vector2(96f, 26f));
+            }
+            else
+            {
+                GameObject miniStarObj = new GameObject("MiniStar");
+                miniStarObj.transform.SetParent(starReqObj.transform, false);
+                RectTransform msRect = miniStarObj.AddComponent<RectTransform>();
+                msRect.anchoredPosition = new Vector2(-18f, 0f);
+                msRect.sizeDelta = new Vector2(22f, 22f);
+                Image msImg = miniStarObj.AddComponent<Image>();
+                msImg.sprite = starSprite;
+                msImg.preserveAspect = true;
+                msImg.raycastTarget = false;
 
-            CreateLabel(
-                starReqObj.transform,
-                "ReqText",
-                skin.RequiredStars.ToString(),
-                20f,
-                FontStyles.Bold,
-                new Color(1f, 0.86f, 0.25f, 1f),
-                new Vector2(14f, 0f),
-                new Vector2(44f, 26f));
+                CreateLabel(
+                    starReqObj.transform,
+                    "ReqText",
+                    skin.RequiredStars.ToString(),
+                    20f,
+                    FontStyles.Bold,
+                    new Color(1f, 0.86f, 0.25f, 1f),
+                    new Vector2(14f, 0f),
+                    new Vector2(44f, 26f));
+            }
 
             lockOverlay.SetActive(!unlocked);
 

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 [DefaultExecutionOrder(50)]
@@ -6,22 +7,75 @@ public class PlayerSkinLoader : MonoBehaviour
     private SpriteRenderer sr;
     private Animator anim;
     private SkinDefinition equippedSkin;
+    private Sprite defaultSprite;
+    private float targetWorldHeight = 1f;
+
+    private readonly Dictionary<Sprite, Sprite> normalizedCache = new Dictionary<Sprite, Sprite>();
 
     void Awake()
     {
         sr = GetComponent<SpriteRenderer>();
         anim = GetComponent<Animator>();
+
+        if (sr != null && sr.sprite != null)
+        {
+            defaultSprite = sr.sprite;
+            if (sr.sprite.bounds.size.y > 0.01f)
+            {
+                targetWorldHeight = sr.sprite.bounds.size.y;
+            }
+        }
+    }
+
+    void OnEnable()
+    {
+        WardrobeSkinCatalog.OnSkinChanged += HandleSkinChanged;
+    }
+
+    void OnDisable()
+    {
+        WardrobeSkinCatalog.OnSkinChanged -= HandleSkinChanged;
     }
 
     void Start()
     {
+        RefreshEquippedSkin();
+    }
+
+    void OnDestroy()
+    {
+        foreach (Sprite created in normalizedCache.Values)
+        {
+            if (created != null)
+            {
+                Destroy(created);
+            }
+        }
+        normalizedCache.Clear();
+    }
+
+    private void HandleSkinChanged(SkinDefinition _)
+    {
+        RefreshEquippedSkin();
+    }
+
+    public void RefreshEquippedSkin()
+    {
+        if (sr == null) sr = GetComponent<SpriteRenderer>();
+        if (anim == null) anim = GetComponent<Animator>();
+
         equippedSkin = WardrobeSkinCatalog.GetSelectedSkin();
+
         if (equippedSkin == null || equippedSkin.IsDefault)
         {
-            // Leave the default player's original Animator sprites completely untouched
-            enabled = false;
+            if (sr != null && defaultSprite != null)
+            {
+                sr.sprite = defaultSprite;
+            }
             return;
         }
+
+        ApplyCurrentFrame();
     }
 
     void LateUpdate()
@@ -29,6 +83,11 @@ public class PlayerSkinLoader : MonoBehaviour
         if (equippedSkin == null || equippedSkin.IsDefault || sr == null)
             return;
 
+        ApplyCurrentFrame();
+    }
+
+    private void ApplyCurrentFrame()
+    {
         Sprite[] frames = SelectFramesForCurrentState();
         if (frames == null || frames.Length == 0)
             return;
@@ -49,11 +108,38 @@ public class PlayerSkinLoader : MonoBehaviour
             }
         }
 
-        Sprite chosen = frames[index];
+        Sprite chosen = GetSizeMatchedSprite(frames[index]);
         if (chosen != null)
         {
             sr.sprite = chosen;
         }
+    }
+
+    // Runtime PPU-normalization safeguard: if a skin sprite's world height mismatches the
+    // default player's world height (e.g., imported at default 100 PPU), create and cache a
+    // PPU-matched Sprite without touching root Transform.localScale or Collider2D.
+    private Sprite GetSizeMatchedSprite(Sprite raw)
+    {
+        if (raw == null)
+            return null;
+
+        float rawWorldHeight = raw.bounds.size.y;
+        if (rawWorldHeight <= 0.001f || Mathf.Abs(rawWorldHeight - targetWorldHeight) <= 0.05f)
+            return raw;
+
+        if (normalizedCache.TryGetValue(raw, out Sprite cached) && cached != null)
+            return cached;
+
+        float desiredPpu = raw.rect.height / Mathf.Max(0.01f, targetWorldHeight);
+        Sprite normalized = Sprite.Create(
+            raw.texture,
+            raw.rect,
+            new Vector2(0.5f, 0.5f),
+            desiredPpu,
+            0,
+            SpriteMeshType.FullRect);
+        normalizedCache[raw] = normalized;
+        return normalized;
     }
 
     private Sprite[] SelectFramesForCurrentState()

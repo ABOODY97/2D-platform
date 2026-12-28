@@ -14,10 +14,10 @@ public static class WardrobeSkinSetupTool
 
     private static readonly (string FolderId, string DisplayName, int RequiredStars, string SourceFolder)[] StarterSkins =
     {
-        ("02_MaskDude", "Mask Dude", 2, "Mask Dude"),
-        ("03_NinjaFrog", "Ninja Frog", 4, "Ninja Frog"),
-        ("04_PinkMan", "Pink Man", 6, "Pink Man"),
-        ("05_VirtualGuy", "Virtual Guy", 8, "Virtual Guy")
+        ("02_MaskDude", "Mask Dude", 0, "Mask Dude"),
+        ("03_NinjaFrog", "Ninja Frog", 0, "Ninja Frog"),
+        ("04_PinkMan", "Pink Man", 0, "Pink Man"),
+        ("05_VirtualGuy", "Virtual Guy", 0, "Virtual Guy")
     };
 
     [MenuItem("Blinkstep/Setup & Refresh Wardrobe Skins")]
@@ -166,12 +166,17 @@ public static class WardrobeSkinSetupTool
                     needsSave = true;
                 }
 
-                ApplySingleFrameSlice(importer, "preview_0", targetRect, needsSave);
+                if (needsSave)
+                {
+                    importer.SaveAndReimport();
+                }
+
+                ApplySingleFrameSlice(importer, "preview_0", targetRect, ppu, needsSave);
                 return;
             }
         }
 
-        // Horizontal strip slicing (e.g., Pixel Adventure 1 sheets: width = N * height)
+        // Horizontal strip slicing (e.g., Pixel Adventure 1 32x32 or custom 64x64 strips: width = N * height)
         if (texWidth > texHeight && texHeight > 0 && texWidth % texHeight == 0)
         {
             int frameSize = texHeight;
@@ -190,7 +195,14 @@ public static class WardrobeSkinSetupTool
                 needsSave = true;
             }
 
-            ApplyHorizontalStripSlice(importer, baseName, frameSize, frameCount, needsSave);
+            // Persist base TextureImporter settings (especially PPU) BEFORE initializing SpriteDataProvider
+            // so dataProvider.Apply() does not revert PPU back to a cached value (e.g., 100).
+            if (needsSave)
+            {
+                importer.SaveAndReimport();
+            }
+
+            ApplyHorizontalStripSlice(importer, baseName, frameSize, frameCount, forceSave: needsSave);
             return;
         }
 
@@ -241,10 +253,11 @@ public static class WardrobeSkinSetupTool
 
         dataProvider.SetSpriteRects(rects);
         dataProvider.Apply();
+        importer.spritePixelsToUnits = frameSize;
         importer.SaveAndReimport();
     }
 
-    private static void ApplySingleFrameSlice(TextureImporter importer, string sliceName, Rect targetRect, bool forceSave)
+    private static void ApplySingleFrameSlice(TextureImporter importer, string sliceName, Rect targetRect, int ppu, bool forceSave)
     {
         SpriteDataProviderFactories factory = new SpriteDataProviderFactories();
         factory.Init();
@@ -270,6 +283,7 @@ public static class WardrobeSkinSetupTool
 
         dataProvider.SetSpriteRects(rects);
         dataProvider.Apply();
+        importer.spritePixelsToUnits = ppu;
         importer.SaveAndReimport();
     }
 
@@ -305,6 +319,13 @@ public static class WardrobeSkinSetupTool
    {
        ""displayName"": ""Cyber Knight"",
        ""requiredStars"": 10
+   }
+
+   To require 100% completion (all built levels cleared with 3/3 stars):
+   {
+       ""displayName"": ""Ghost"",
+       ""requiredStars"": 0,
+       ""unlockCondition"": ""complete100""
    }
 
    If skin.json is omitted, the name is derived from the folder name and

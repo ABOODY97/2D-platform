@@ -1,4 +1,5 @@
 {
     "displayName": "Ghost",
-    "requiredStars": 8
+    "requiredStars": 0,
+    "unlockCondition": "complete100"
 }

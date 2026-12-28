@@ -10,6 +10,7 @@ public class SkinManifest
 {
     public string displayName;
     public int requiredStars = -1;
+    public string unlockCondition;
 }
 
 [Serializable]
@@ -23,6 +24,8 @@ public class SkinDefinition
     public string Id;
     public string DisplayName;
     public int RequiredStars;
+    public string UnlockCondition = string.Empty;
+    public bool Requires100Percent => string.Equals(UnlockCondition, "complete100", StringComparison.OrdinalIgnoreCase);
     public bool IsDefault;
     public Sprite PreviewSprite;
     public Sprite[] IdleSprites;
@@ -35,6 +38,8 @@ public static class WardrobeSkinCatalog
 {
     public const string SelectedSkinPrefKey = "Wardrobe_SelectedSkin";
     public const string ResourcesRoot = "Skins";
+
+    public static event Action<SkinDefinition> OnSkinChanged;
 
     private static List<SkinDefinition> cachedSkins;
     private static bool isLoaded = false;
@@ -122,6 +127,7 @@ public static class WardrobeSkinCatalog
 
         string displayName = DeriveDisplayName(folderId);
         int requiredStars = DeriveDefaultRequiredStars(sortedIndex);
+        string unlockCondition = string.Empty;
 
         TextAsset manifestAsset = Resources.Load<TextAsset>($"{resourcePath}/skin");
         if (manifestAsset != null && !string.IsNullOrWhiteSpace(manifestAsset.text))
@@ -136,6 +142,9 @@ public static class WardrobeSkinCatalog
 
                     if (manifest.requiredStars >= 0)
                         requiredStars = manifest.requiredStars;
+
+                    if (!string.IsNullOrWhiteSpace(manifest.unlockCondition))
+                        unlockCondition = manifest.unlockCondition.Trim();
                 }
             }
             catch (Exception ex)
@@ -199,6 +208,7 @@ public static class WardrobeSkinCatalog
             Id = folderId,
             DisplayName = displayName,
             RequiredStars = Mathf.Max(0, requiredStars),
+            UnlockCondition = unlockCondition,
             IsDefault = isDefault,
             PreviewSprite = preview,
             IdleSprites = idle.Count > 0 ? idle.ToArray() : (preview != null ? new[] { preview } : Array.Empty<Sprite>()),
@@ -222,6 +232,10 @@ public static class WardrobeSkinCatalog
                 return match;
         }
 
+        SkinDefinition defaultSkin = cachedSkins.FirstOrDefault(s => string.Equals(s.Id, "01_Default", StringComparison.OrdinalIgnoreCase));
+        if (defaultSkin != null && IsUnlocked(defaultSkin))
+            return defaultSkin;
+
         return cachedSkins.FirstOrDefault(IsUnlocked) ?? cachedSkins[0];
     }
 
@@ -229,6 +243,9 @@ public static class WardrobeSkinCatalog
     {
         if (skin == null)
             return false;
+
+        if (skin.Requires100Percent)
+            return LevelStarManager.IsGameComplete100Percent();
 
         return LevelStarManager.GetTotalStarsEarned() >= skin.RequiredStars;
     }
@@ -242,6 +259,7 @@ public static class WardrobeSkinCatalog
 
         PlayerPrefs.SetString(SelectedSkinPrefKey, skin.Id);
         PlayerPrefs.Save();
+        OnSkinChanged?.Invoke(skin);
         return true;
     }
 

@@ -193,7 +193,22 @@ public class LevelStarManager : MonoBehaviour
     public static int GetTotalPossibleStars()
     {
         int levelCount = Mathf.Max(0, SceneManager.sceneCountInBuildSettings - 1);
-        return Mathf.Max(9, levelCount * 3);
+        return levelCount * 3;
+    }
+
+    public static bool IsGameComplete100Percent()
+    {
+        int sceneCount = SceneManager.sceneCountInBuildSettings;
+        if (sceneCount <= 1)
+            return false;
+
+        for (int i = 1; i < sceneCount; i++)
+        {
+            if (GetStarsForLevel(i) < 3)
+                return false;
+        }
+
+        return true;
     }
 
     public static Sprite GetPixelStarSprite()
