@@ -39,6 +39,14 @@ public class PlayerHealth : MonoBehaviour
     private bool isLowHealth = false;
     private float missingHealth = 0f;
 
+    public bool IsDead => isDead;
+    public bool IsDashInvulnerable { get; private set; }
+
+    public void SetDashInvulnerable(bool active)
+    {
+        IsDashInvulnerable = active;
+    }
+
     private SpriteRenderer sr;
     private Rigidbody2D rb;
     private PlayerMovement playerMovement;
@@ -100,6 +108,9 @@ public class PlayerHealth : MonoBehaviour
 
     public void TakeDamage(float amount, bool forceRespawn = false)
     {
+        if (IsDashInvulnerable && !forceRespawn)
+            return;
+
         if (HardcoreMode.IsHardcoreActive){
             HardcoreMode.HandleHardcoreDeath();
             return;}

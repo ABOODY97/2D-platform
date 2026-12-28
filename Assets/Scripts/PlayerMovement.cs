@@ -6,10 +6,20 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] private float moveSpeed = 7f;
     [SerializeField] private float jumpForce = 12f;
 
+    [Header("تحسينات القفز (Coyote Time & Jump Buffer)")]
+    [SerializeField] private float coyoteTime = 0.12f;
+    [SerializeField] private float jumpBufferTime = 0.12f;
+
     [Header("التحقق من ملامسة الأرض")]
     [SerializeField] private Transform groundCheck;
     [SerializeField] private float checkRadius = 0.15f;
     [SerializeField] private LayerMask groundLayer;
+
+    public bool IsGrounded => isGrounded;
+    public float FacingDirection => (sr != null && sr.flipX) ? -1f : 1f;
+    public float MoveSpeed => moveSpeed;
+    public float DefaultGravity => defaultGravity;
+    public bool IsDashing { get; set; }
 
     private Rigidbody2D rb;
     private Animator anim;
@@ -23,28 +33,53 @@ public class PlayerMovement : MonoBehaviour
     private float defaultGravity;
     private float jumpTimer;
     private float coyoteGroundTimer;
+    private float coyoteCounter;
+    private float jumpBufferCounter;
 
-    void Start()
+    void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
         anim = GetComponent<Animator>();
         sr = GetComponent<SpriteRenderer>();
 
-        defaultGravity = rb.gravityScale;
+        if (rb != null)
+            defaultGravity = rb.gravityScale;
+
+        // Auto-attach Blink/Dash for zero-setup across all levels
+        if (!TryGetComponent<PlayerBlinkDash>(out _))
+            gameObject.AddComponent<PlayerBlinkDash>();
+    }
+
+    void Start()
+    {
+        if (rb == null) rb = GetComponent<Rigidbody2D>();
+        if (anim == null) anim = GetComponent<Animator>();
+        if (sr == null) sr = GetComponent<SpriteRenderer>();
+
+        if (rb != null)
+            defaultGravity = rb.gravityScale;
     }
 
     void Update()
     {
+        if (PauseMenu.IsPaused) return;
+
         moveInput = Input.GetAxisRaw("Horizontal");
 
-        if (moveInput > 0)
-            sr.flipX = false;
-        else if (moveInput < 0)
-            sr.flipX = true;
+        if (!IsDashing && sr != null)
+        {
+            if (moveInput > 0)
+                sr.flipX = false;
+            else if (moveInput < 0)
+                sr.flipX = true;
+        }
 
         // فحص ملامسة الأرض مع تجاهل جسم اللاعب نفسه
-        Collider2D hit = Physics2D.OverlapCircle(groundCheck.position, checkRadius, groundLayer);
-        isGrounded = (hit != null && hit.gameObject != gameObject);
+        if (groundCheck != null)
+        {
+            Collider2D hit = Physics2D.OverlapCircle(groundCheck.position, checkRadius, groundLayer);
+            isGrounded = (hit != null && hit.gameObject != gameObject);
+        }
 
         // مهلة تسامح لمنع تقطع الأنيميشن على المنحدرات والحواف
         if (isGrounded)
@@ -57,27 +92,52 @@ public class PlayerMovement : MonoBehaviour
         else if (isGrounded)
             isJumping = false;
 
-        // القفز عند الضغط على Space
-        if (Input.GetButtonDown("Jump") && isGrounded)
+        // Coyote Time (لا يُعاد تعبئته أثناء لحظة القفز لمنع القفز المزدوج)
+        if (isGrounded && !isJumping)
+            coyoteCounter = coyoteTime;
+        else
+            coyoteCounter = Mathf.Max(0f, coyoteCounter - Time.deltaTime);
+
+        // Jump Buffering
+        if (Input.GetButtonDown("Jump"))
+            jumpBufferCounter = jumpBufferTime;
+        else
+            jumpBufferCounter = Mathf.Max(0f, jumpBufferCounter - Time.deltaTime);
+
+        // القفز عند الضغط على Space مع دعم Coyote Time و Jump Buffering
+        if (!IsDashing && jumpBufferCounter > 0f && coyoteCounter > 0f)
         {
             if (AudioManager.Instance != null)
                 AudioManager.Instance.PlayJump();
 
             isJumping = true;
             jumpTimer = 0.15f;
-            rb.gravityScale = defaultGravity;
-            rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
+            coyoteCounter = 0f;
+            jumpBufferCounter = 0f;
+            if (rb != null)
+            {
+                rb.gravityScale = defaultGravity;
+                rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
+            }
         }
 
         // تحديث متغيرات الأنيميشن والسرعة الرأسية للانتقال السلس بين الصعود والهبوط
-        bool inAir = isJumping || coyoteGroundTimer <= 0f;
-        anim.SetBool("isRunning", moveInput != 0 && !inAir);
-        anim.SetBool("isJumping", inAir);
-        anim.SetFloat("yVelocity", rb.linearVelocity.y);
+        if (anim != null && rb != null)
+        {
+            bool inAir = isJumping || coyoteGroundTimer <= 0f;
+            anim.SetBool("isRunning", moveInput != 0 && !inAir);
+            anim.SetBool("isJumping", inAir);
+            anim.SetFloat("yVelocity", rb.linearVelocity.y);
+        }
     }
 
     void FixedUpdate()
     {
+        if (IsDashing)
+        {
+            wasGrounded = isGrounded;
+            return;
+        }
         // 1. تثبيت اللاعب عند التوقف فوق المنحدر
         if (moveInput == 0 && isGrounded && !isJumping)
         {
