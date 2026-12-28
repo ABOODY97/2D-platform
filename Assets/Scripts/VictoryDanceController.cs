@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.UI;
 
 public enum VictoryDanceType
 {
@@ -19,6 +20,8 @@ public class VictoryDanceController : MonoBehaviour
     private static Sprite cachedPixelSprite;
 
     private SpriteRenderer sr;
+    private Image uiImage;
+    private RectTransform rectTransform;
     private Rigidbody2D rb;
     private Animator anim;
 
@@ -28,6 +31,8 @@ public class VictoryDanceController : MonoBehaviour
     private Quaternion baseRotation;
     private Color baseColor = Color.white;
     private bool baseFlipX = false;
+    private float currentFlipSign = 1f;
+    private float motionScale = 1f;
     private RigidbodyType2D savedBodyType = RigidbodyType2D.Dynamic;
     private float savedGravityScale = 1f;
     private AnimatorUpdateMode savedAnimatorUpdateMode = AnimatorUpdateMode.Normal;
@@ -49,6 +54,8 @@ public class VictoryDanceController : MonoBehaviour
     private void CacheComponents()
     {
         if (sr == null) sr = GetComponent<SpriteRenderer>();
+        if (uiImage == null) uiImage = GetComponent<Image>();
+        if (rectTransform == null) rectTransform = GetComponent<RectTransform>();
         if (rb == null) rb = GetComponent<Rigidbody2D>();
         if (anim == null) anim = GetComponent<Animator>();
     }
@@ -62,13 +69,14 @@ public class VictoryDanceController : MonoBehaviour
         return (VictoryDanceType)saved;
     }
 
-    public void PlayDance(VictoryDanceType dance, bool spawnConfetti = true)
+    public void PlayDance(VictoryDanceType dance, bool spawnConfetti = true, float motionScale = 1f)
     {
         CacheComponents();
+        this.motionScale = Mathf.Max(0.01f, motionScale);
 
         if (!hasSavedBaseState)
         {
-            basePosition = transform.position;
+            basePosition = rectTransform != null ? (Vector3)rectTransform.anchoredPosition : transform.position;
             baseScale = transform.localScale;
             baseRotation = transform.localRotation;
 
@@ -76,6 +84,11 @@ public class VictoryDanceController : MonoBehaviour
             {
                 baseColor = sr.color;
                 baseFlipX = sr.flipX;
+            }
+            else if (uiImage != null)
+            {
+                baseColor = uiImage.color;
+                baseFlipX = false;
             }
 
             if (rb != null)
@@ -94,15 +107,14 @@ public class VictoryDanceController : MonoBehaviour
         else
         {
             // Reset transform/color cleanly before switching dance (e.g., Wardrobe preview)
-            transform.position = basePosition;
+            ApplyPositionOffset(Vector3.zero);
             transform.localScale = baseScale;
             transform.localRotation = baseRotation;
-            if (sr != null)
-            {
-                sr.color = baseColor;
-                sr.flipX = baseFlipX;
-            }
+            SetVisualColor(baseColor);
+            SetVisualFlipX(baseFlipX);
         }
+
+        currentFlipSign = 1f;
 
         if (dance == VictoryDanceType.Random)
         {
@@ -150,15 +162,12 @@ public class VictoryDanceController : MonoBehaviour
 
         if (hasSavedBaseState)
         {
-            transform.position = basePosition;
+            ApplyPositionOffset(Vector3.zero);
             transform.localScale = baseScale;
             transform.localRotation = baseRotation;
 
-            if (sr != null)
-            {
-                sr.color = baseColor;
-                sr.flipX = baseFlipX;
-            }
+            SetVisualColor(baseColor);
+            SetVisualFlipX(baseFlipX);
 
             if (rb != null)
             {
@@ -174,7 +183,32 @@ public class VictoryDanceController : MonoBehaviour
             hasSavedBaseState = false;
         }
 
+        currentFlipSign = 1f;
         DestroyConfetti();
+    }
+
+    private void ApplyPositionOffset(Vector3 offset)
+    {
+        if (rectTransform != null)
+            rectTransform.anchoredPosition = (Vector2)basePosition + (Vector2)(offset * motionScale);
+        else
+            transform.position = basePosition + (offset * motionScale);
+    }
+
+    private void SetVisualFlipX(bool flip)
+    {
+        if (sr != null)
+            sr.flipX = flip;
+        else
+            currentFlipSign = flip ? -1f : 1f;
+    }
+
+    private void SetVisualColor(Color c)
+    {
+        if (sr != null)
+            sr.color = c;
+        else if (uiImage != null)
+            uiImage.color = c;
     }
 
     void OnDisable()
@@ -235,15 +269,15 @@ public class VictoryDanceController : MonoBehaviour
 
         float tilt = Mathf.Sin(danceElapsed * freq * Mathf.PI) * 9f;
 
-        transform.position = basePosition + new Vector3(0f, hopY, 0f);
-        transform.localScale = new Vector3(baseScale.x * scaleX, baseScale.y * scaleY, baseScale.z);
+        ApplyPositionOffset(new Vector3(0f, hopY, 0f));
+        transform.localScale = new Vector3(baseScale.x * scaleX * currentFlipSign, baseScale.y * scaleY, baseScale.z);
         transform.localRotation = baseRotation * Quaternion.Euler(0f, 0f, tilt);
 
         int flipCycle = hopIndex / 2;
-        if (sr != null && flipCycle != lastFlipCycle)
+        if (flipCycle != lastFlipCycle)
         {
             lastFlipCycle = flipCycle;
-            sr.flipX = (flipCycle % 2 == 1) ? !baseFlipX : baseFlipX;
+            SetVisualFlipX((flipCycle % 2 == 1) ? !baseFlipX : baseFlipX);
         }
     }
 
@@ -282,8 +316,8 @@ public class VictoryDanceController : MonoBehaviour
             scaleY = Mathf.Lerp(1f, 0.76f, bounce);
         }
 
-        transform.position = basePosition + new Vector3(0f, offsetY, 0f);
-        transform.localScale = new Vector3(baseScale.x * scaleX, baseScale.y * scaleY, baseScale.z);
+        ApplyPositionOffset(new Vector3(0f, offsetY, 0f));
+        transform.localScale = new Vector3(baseScale.x * scaleX * currentFlipSign, baseScale.y * scaleY, baseScale.z);
         transform.localRotation = baseRotation * Quaternion.Euler(0f, 0f, zAngle);
     }
 
@@ -296,16 +330,16 @@ public class VictoryDanceController : MonoBehaviour
         float breath = 1f + Mathf.Sin(danceElapsed * 4.5f) * 0.06f;
         float tilt = Mathf.Sin(danceElapsed * 2.2f) * 6f;
 
-        transform.position = basePosition + new Vector3(0f, targetY, 0f);
-        transform.localScale = new Vector3(baseScale.x * breath, baseScale.y * (2f - breath), baseScale.z);
+        ApplyPositionOffset(new Vector3(0f, targetY, 0f));
+        transform.localScale = new Vector3(baseScale.x * breath * currentFlipSign, baseScale.y * (2f - breath), baseScale.z);
         transform.localRotation = baseRotation * Quaternion.Euler(0f, 0f, tilt);
+
+        float pulse = (Mathf.Sin(danceElapsed * 6f) + 1f) * 0.5f;
+        Color cyanGlow = new Color(0.45f, 0.95f, 1f, 1f);
+        SetVisualColor(Color.Lerp(baseColor, cyanGlow, pulse * 0.55f));
 
         if (sr != null)
         {
-            float pulse = (Mathf.Sin(danceElapsed * 6f) + 1f) * 0.5f;
-            Color cyanGlow = new Color(0.45f, 0.95f, 1f, 1f);
-            sr.color = Color.Lerp(baseColor, cyanGlow, pulse * 0.55f);
-
             afterimageTimer -= dt;
             if (afterimageTimer <= 0f)
             {
@@ -327,16 +361,13 @@ public class VictoryDanceController : MonoBehaviour
         float scaleY = Mathf.Lerp(0.9f, 1.08f, pulse);
         float lean = deriv * 10f;
 
-        transform.position = basePosition + new Vector3(slideX, microHop, 0f);
-        transform.localScale = new Vector3(baseScale.x * scaleX, baseScale.y * scaleY, baseScale.z);
-        transform.localRotation = baseRotation * Quaternion.Euler(0f, 0f, lean);
-
         float currentDir = deriv >= 0f ? 1f : -1f;
-        if (sr != null)
-        {
-            // Face opposite to slide direction for moonwalk feel
-            sr.flipX = currentDir > 0f;
-        }
+        // Face opposite to slide direction for moonwalk feel
+        SetVisualFlipX(currentDir > 0f);
+
+        ApplyPositionOffset(new Vector3(slideX, microHop, 0f));
+        transform.localScale = new Vector3(baseScale.x * scaleX * currentFlipSign, baseScale.y * scaleY, baseScale.z);
+        transform.localRotation = baseRotation * Quaternion.Euler(0f, 0f, lean);
 
         if (currentDir != lastSlideDir)
         {

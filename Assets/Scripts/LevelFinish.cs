@@ -105,11 +105,23 @@ public class LevelFinish : MonoBehaviour
         bool isHardcore = HardcoreMode.IsHardcoreActive;
 
         LevelRunTracker.RecordLevelCompletion(completedBuildIndex, isHardcore, out float previousBest, out bool isNewRecord);
+        LevelStarManager.RecordLevelStars(completedBuildIndex, out int starsEarned, out _);
+        int totalStarsEarned = LevelStarManager.GetTotalStarsEarned();
         float runTime = LevelRunTracker.ElapsedTime;
         float bestTime = isNewRecord ? runTime : previousBest;
         int deaths = LevelRunTracker.DeathCount;
 
-        LevelSummaryUI.Show(completedBuildIndex, nextSceneIndex, hasNextLevel, runTime, bestTime, isNewRecord, deaths, isHardcore);
+        LevelSummaryUI.Show(
+            completedBuildIndex,
+            nextSceneIndex,
+            hasNextLevel,
+            runTime,
+            bestTime,
+            isNewRecord,
+            deaths,
+            isHardcore,
+            starsEarned,
+            totalStarsEarned);
     }
 
     private IEnumerator PopAndHideGemRoutine()

@@ -187,6 +187,7 @@ public class LevelRunTracker : MonoBehaviour
         tracker.elapsedTime = 0f;
         tracker.deathCount = 0;
         tracker.isTimerRunning = false;
+        LevelStarManager.ResetRunStars();
     }
 
     public static string GetBestTimeKey(int buildIndex, bool isHardcore)
@@ -258,7 +259,7 @@ public class LevelRunTracker : MonoBehaviour
         pillRect.anchorMax = new Vector2(0.5f, 1f);
         pillRect.pivot = new Vector2(0.5f, 1f);
         pillRect.anchoredPosition = new Vector2(0f, -14f);
-        pillRect.sizeDelta = new Vector2(460f, 66f);
+        pillRect.sizeDelta = new Vector2(560f, 66f);
 
         Image pillBg = hudPillObj.AddComponent<Image>();
         pillBg.color = new Color(0.06f, 0.08f, 0.13f, 0.78f);
@@ -331,7 +332,8 @@ public class LevelRunTracker : MonoBehaviour
             return;
 
         string hardcoreTag = HardcoreMode.IsHardcoreActive ? "  <color=#FF5555>HARDCORE</color>" : string.Empty;
-        mainText.text = $"{FormatTime(elapsedTime)}  |  Deaths: {deathCount}{hardcoreTag}";
+        string starsTag = $"  <color=#FFD740>\u2605 {LevelStarManager.CollectedCount}/3</color>";
+        mainText.text = $"{FormatTime(elapsedTime)}  |  Deaths: {deathCount}{starsTag}{hardcoreTag}";
 
         if (currentBestTime >= 0f)
         {

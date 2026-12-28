@@ -57,9 +57,12 @@ public class PlayerMovement : MonoBehaviour
         if (rb != null)
             defaultGravity = rb.gravityScale;
 
-        // Auto-attach Blink/Dash for zero-setup across all levels
+        // Auto-attach Blink/Dash and Skin Loader for zero-setup across all levels
         if (!TryGetComponent<PlayerBlinkDash>(out _))
             gameObject.AddComponent<PlayerBlinkDash>();
+
+        if (!TryGetComponent<PlayerSkinLoader>(out _))
+            gameObject.AddComponent<PlayerSkinLoader>();
     }
 
     void Start()

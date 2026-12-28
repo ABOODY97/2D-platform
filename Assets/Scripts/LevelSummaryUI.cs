@@ -16,6 +16,9 @@ public class LevelSummaryUI : MonoBehaviour
 
     private TMP_Text headerText;
     private TMP_Text hardcoreBadgeText;
+    private Image[] starSlots = new Image[3];
+    private RectTransform[] starRects = new RectTransform[3];
+    private TMP_Text totalStarsBadgeText;
     private TMP_Text timeValueText;
     private TMP_Text newRecordBadgeText;
     private TMP_Text bestValueText;
@@ -29,10 +32,17 @@ public class LevelSummaryUI : MonoBehaviour
     private int activeNextBuildIndex = 2;
     private bool activeHasNextLevel = false;
     private bool activeIsHardcore = false;
+    private int activeStarsEarned = 0;
     private bool isActionLocked = false;
     private Coroutine animateRoutine;
+    private Coroutine starSequenceRoutine;
+    private AudioSource chimeSource;
+    private static AudioClip cachedChimeClip;
 
+    private static readonly Color DimStarColor = new Color(0.22f, 0.25f, 0.34f, 0.85f);
+    private static readonly Color GoldStarColor = new Color(1f, 0.86f, 0.25f, 1f);
     private const float OpenDuration = 0.22f;
+    private const float StarStaggerSeconds = 0.24f;
 
     private static LevelSummaryUI EnsureInstance()
     {
@@ -96,6 +106,14 @@ public class LevelSummaryUI : MonoBehaviour
             animateRoutine = null;
         }
 
+        if (starSequenceRoutine != null)
+        {
+            StopCoroutine(starSequenceRoutine);
+            starSequenceRoutine = null;
+        }
+
+        ClearSparkles();
+
         if (overlayRoot != null)
             overlayRoot.SetActive(false);
 
@@ -128,13 +146,15 @@ public class LevelSummaryUI : MonoBehaviour
         float bestTime,
         bool isNewRecord,
         int deaths,
-        bool isHardcore)
+        bool isHardcore,
+        int starsEarned = 0,
+        int totalStarsEarned = 0)
     {
         if (IsOpen)
             return;
 
         LevelSummaryUI ui = EnsureInstance();
-        ui.Display(completedBuildIndex, nextBuildIndex, hasNextLevel, runTime, bestTime, isNewRecord, deaths, isHardcore);
+        ui.Display(completedBuildIndex, nextBuildIndex, hasNextLevel, runTime, bestTime, isNewRecord, deaths, isHardcore, starsEarned, totalStarsEarned);
     }
 
     private void Display(
@@ -145,7 +165,9 @@ public class LevelSummaryUI : MonoBehaviour
         float bestTime,
         bool isNewRecord,
         int deaths,
-        bool isHardcore)
+        bool isHardcore,
+        int starsEarned,
+        int totalStarsEarned)
     {
         BuildUI();
 
@@ -153,6 +175,7 @@ public class LevelSummaryUI : MonoBehaviour
         activeNextBuildIndex = nextBuildIndex;
         activeHasNextLevel = hasNextLevel;
         activeIsHardcore = isHardcore;
+        activeStarsEarned = Mathf.Clamp(starsEarned, 0, 3);
         isActionLocked = false;
 
         IsOpen = true;
@@ -163,6 +186,19 @@ public class LevelSummaryUI : MonoBehaviour
 
         if (hardcoreBadgeText != null)
             hardcoreBadgeText.gameObject.SetActive(isHardcore);
+
+        // Reset star silhouettes to dim before sequential pop animation
+        ClearSparkles();
+        for (int i = 0; i < starSlots.Length; i++)
+        {
+            if (starSlots[i] != null)
+                starSlots[i].color = DimStarColor;
+            if (starRects[i] != null)
+                starRects[i].localScale = Vector3.one;
+        }
+
+        if (totalStarsBadgeText != null)
+            totalStarsBadgeText.text = $"TOTAL: \u2605 {totalStarsEarned} / {LevelStarManager.GetTotalPossibleStars()}";
 
         if (timeValueText != null)
             timeValueText.text = LevelRunTracker.FormatTime(runTime);
@@ -190,6 +226,9 @@ public class LevelSummaryUI : MonoBehaviour
 
         if (animateRoutine != null)
             StopCoroutine(animateRoutine);
+
+        if (starSequenceRoutine != null)
+            StopCoroutine(starSequenceRoutine);
 
         animateRoutine = StartCoroutine(AnimateOpenRoutine());
     }
@@ -224,6 +263,170 @@ public class LevelSummaryUI : MonoBehaviour
         cardRect.localScale = Vector3.one;
         backdropGroup.interactable = true;
         animateRoutine = null;
+
+        // Run sequential star pop animation WITHOUT blocking button clicks
+        if (activeStarsEarned > 0)
+        {
+            starSequenceRoutine = StartCoroutine(AnimateStarsSequentialRoutine());
+        }
+    }
+
+    private IEnumerator AnimateStarsSequentialRoutine()
+    {
+        float[] pitches = { 1.0f, 1.15f, 1.32f };
+
+        for (int i = 0; i < activeStarsEarned && i < starSlots.Length; i++)
+        {
+            Image img = starSlots[i];
+            RectTransform rect = starRects[i];
+            if (img != null && rect != null)
+            {
+                img.color = GoldStarColor;
+                PlayStarChime(pitches[Mathf.Clamp(i, 0, pitches.Length - 1)]);
+                SpawnStarSparkles(rect);
+                StartCoroutine(PopSingleStarRoutine(rect));
+            }
+
+            if (i < activeStarsEarned - 1)
+            {
+                yield return new WaitForSecondsRealtime(StarStaggerSeconds);
+            }
+        }
+
+        starSequenceRoutine = null;
+    }
+
+    private IEnumerator PopSingleStarRoutine(RectTransform rect)
+    {
+        const float duration = 0.28f;
+        float elapsed = 0f;
+        while (elapsed < duration && rect != null)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(elapsed / duration);
+
+            float scale;
+            if (t < 0.55f)
+            {
+                float k = t / 0.55f;
+                scale = Mathf.Lerp(0.1f, 1.35f, k);
+            }
+            else
+            {
+                float k = (t - 0.55f) / 0.45f;
+                scale = Mathf.Lerp(1.35f, 1f, k);
+            }
+
+            rect.localScale = Vector3.one * scale;
+            yield return null;
+        }
+
+        if (rect != null)
+            rect.localScale = Vector3.one;
+    }
+
+    private void SpawnStarSparkles(RectTransform starRect)
+    {
+        const int count = 6;
+        for (int i = 0; i < count; i++)
+        {
+            GameObject dot = new GameObject("StarSparkle");
+            dot.transform.SetParent(starRect.parent, false);
+            RectTransform dotRect = dot.AddComponent<RectTransform>();
+            dotRect.sizeDelta = new Vector2(8f, 8f);
+            dotRect.anchoredPosition = starRect.anchoredPosition;
+
+            Image dotImg = dot.AddComponent<Image>();
+            dotImg.color = (i % 2 == 0) ? new Color(1f, 0.94f, 0.55f, 1f) : new Color(0.45f, 0.95f, 1f, 1f);
+            dotImg.raycastTarget = false;
+
+            float angle = (i / (float)count) * Mathf.PI * 2f + UnityEngine.Random.Range(-0.25f, 0.25f);
+            Vector2 dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            StartCoroutine(AnimateSparkleDotRoutine(dotRect, dotImg, dir));
+        }
+    }
+
+    private IEnumerator AnimateSparkleDotRoutine(RectTransform dotRect, Image dotImg, Vector2 dir)
+    {
+        const float duration = 0.4f;
+        Vector2 startPos = dotRect.anchoredPosition;
+        Color startCol = dotImg.color;
+        float dist = UnityEngine.Random.Range(42f, 62f);
+
+        float elapsed = 0f;
+        while (elapsed < duration && dotRect != null)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(elapsed / duration);
+            float ease = 1f - (1f - t) * (1f - t);
+
+            dotRect.anchoredPosition = startPos + dir * (dist * ease);
+            dotRect.localScale = Vector3.one * Mathf.Lerp(1f, 0.1f, t);
+
+            Color c = startCol;
+            c.a = Mathf.Lerp(1f, 0f, t);
+            dotImg.color = c;
+
+            yield return null;
+        }
+
+        if (dotRect != null)
+            Destroy(dotRect.gameObject);
+    }
+
+    private void ClearSparkles()
+    {
+        if (cardRect == null) return;
+        foreach (Transform child in cardRect.GetComponentsInChildren<Transform>(true))
+        {
+            if (child != null && child.name == "StarSparkle")
+                Destroy(child.gameObject);
+        }
+    }
+
+    private void PlayStarChime(float pitch)
+    {
+        float sfxVol = AudioManager.Instance != null
+            ? AudioManager.Instance.GetSFXVolume()
+            : PlayerPrefs.GetFloat("SFXVolume", 0.85f);
+
+        if (sfxVol <= 0.001f)
+            return;
+
+        if (chimeSource == null)
+        {
+            chimeSource = gameObject.AddComponent<AudioSource>();
+            chimeSource.playOnAwake = false;
+            chimeSource.spatialBlend = 0f;
+            chimeSource.ignoreListenerPause = true;
+        }
+
+        if (cachedChimeClip == null)
+        {
+            cachedChimeClip = CreateChimeClip();
+        }
+
+        chimeSource.pitch = pitch;
+        chimeSource.PlayOneShot(cachedChimeClip, sfxVol * 0.55f);
+    }
+
+    private static AudioClip CreateChimeClip()
+    {
+        const int sampleRate = 22050;
+        const float duration = 0.16f;
+        int samples = Mathf.RoundToInt(sampleRate * duration);
+        float[] data = new float[samples];
+
+        for (int i = 0; i < samples; i++)
+        {
+            float t = i / (float)sampleRate;
+            float env = Mathf.Exp(-t * 18f);
+            data[i] = (Mathf.Sin(2f * Mathf.PI * 880f * t) * 0.65f + Mathf.Sin(2f * Mathf.PI * 1320f * t) * 0.35f) * env;
+        }
+
+        AudioClip clip = AudioClip.Create("StarChime", samples, 1, sampleRate, false);
+        clip.SetData(data, 0);
+        return clip;
     }
 
     private void OnNextLevelClicked()
@@ -308,7 +511,7 @@ public class LevelSummaryUI : MonoBehaviour
         cardRect.anchorMax = new Vector2(0.5f, 0.5f);
         cardRect.pivot = new Vector2(0.5f, 0.5f);
         cardRect.anchoredPosition = new Vector2(0f, 125f);
-        cardRect.sizeDelta = new Vector2(600f, 440f);
+        cardRect.sizeDelta = new Vector2(600f, 520f);
 
         Image cardBg = cardObj.AddComponent<Image>();
         cardBg.color = new Color(0.08f, 0.10f, 0.16f, 0.88f);
@@ -332,27 +535,61 @@ public class LevelSummaryUI : MonoBehaviour
             cardObj.transform,
             "HeaderText",
             "LEVEL 1 CLEAR!",
-            42f,
+            40f,
             FontStyles.Bold,
             Color.white,
-            new Vector2(0f, 150f),
-            new Vector2(540f, 56f));
+            new Vector2(0f, 212f),
+            new Vector2(540f, 52f));
 
         // Hardcore badge
         hardcoreBadgeText = CreateLabel(
             cardObj.transform,
             "HardcoreBadge",
             "HARDCORE",
-            18f,
+            17f,
             FontStyles.Bold,
             new Color(1f, 0.33f, 0.33f, 1f),
-            new Vector2(0f, 108f),
-            new Vector2(260f, 28f));
+            new Vector2(0f, 176f),
+            new Vector2(260f, 24f));
+
+        // 3 Animated Star Slots
+        Sprite starSprite = LevelStarManager.GetPixelStarSprite();
+        float[] starX = { -88f, 0f, 88f };
+        for (int i = 0; i < 3; i++)
+        {
+            GameObject starObj = new GameObject($"StarSlot_{i}");
+            starObj.transform.SetParent(cardObj.transform, false);
+            RectTransform sRect = starObj.AddComponent<RectTransform>();
+            sRect.anchorMin = new Vector2(0.5f, 0.5f);
+            sRect.anchorMax = new Vector2(0.5f, 0.5f);
+            sRect.pivot = new Vector2(0.5f, 0.5f);
+            sRect.anchoredPosition = new Vector2(starX[i], 122f);
+            sRect.sizeDelta = new Vector2(68f, 68f);
+
+            Image sImg = starObj.AddComponent<Image>();
+            sImg.sprite = starSprite;
+            sImg.color = DimStarColor;
+            sImg.preserveAspect = true;
+            sImg.raycastTarget = false;
+
+            starSlots[i] = sImg;
+            starRects[i] = sRect;
+        }
+
+        totalStarsBadgeText = CreateLabel(
+            cardObj.transform,
+            "TotalStarsBadge",
+            "TOTAL: \u2605 0 / 9",
+            17f,
+            FontStyles.Bold,
+            new Color(1f, 0.86f, 0.35f, 1f),
+            new Vector2(0f, 70f),
+            new Vector2(320f, 24f));
 
         // Stats rows
-        CreateStatRow(cardObj.transform, "TIME", new Vector2(0f, 42f), out timeValueText, out newRecordBadgeText, true);
-        CreateStatRow(cardObj.transform, "BEST", new Vector2(0f, -18f), out bestValueText, out _, false);
-        CreateStatRow(cardObj.transform, "DEATHS", new Vector2(0f, -78f), out deathsValueText, out _, false);
+        CreateStatRow(cardObj.transform, "TIME", new Vector2(0f, 24f), out timeValueText, out newRecordBadgeText, true);
+        CreateStatRow(cardObj.transform, "BEST", new Vector2(0f, -32f), out bestValueText, out _, false);
+        CreateStatRow(cardObj.transform, "DEATHS", new Vector2(0f, -88f), out deathsValueText, out _, false);
 
         // Button Row
         GameObject btnRowObj = new GameObject("ButtonRow");
@@ -361,7 +598,7 @@ public class LevelSummaryUI : MonoBehaviour
         rowRect.anchorMin = new Vector2(0.5f, 0.5f);
         rowRect.anchorMax = new Vector2(0.5f, 0.5f);
         rowRect.pivot = new Vector2(0.5f, 0.5f);
-        rowRect.anchoredPosition = new Vector2(0f, -155f);
+        rowRect.anchoredPosition = new Vector2(0f, -182f);
         rowRect.sizeDelta = new Vector2(540f, 64f);
 
         HorizontalLayoutGroup layout = btnRowObj.AddComponent<HorizontalLayoutGroup>();
