@@ -56,6 +56,8 @@ public class PauseMenu : MonoBehaviour
 
     void Update()
     {
+        if (LevelSummaryUI.IsOpen) return;
+
         if (Input.GetKeyDown(KeyCode.Escape))
         {
             if (isAnimating) return;
@@ -182,6 +184,7 @@ public class PauseMenu : MonoBehaviour
         if (SceneTransitionManager.IsTransitioning) return;
 
         isAnimating = true;
+        LevelRunTracker.ResetRunForExplicitRestart();
 
         if (HardcoreMode.IsHardcoreActive)
             SceneTransitionManager.LoadScene(1);
@@ -195,6 +198,7 @@ public class PauseMenu : MonoBehaviour
 
         isAnimating = true;
         HardcoreMode.IsHardcoreActive = false;
+        LevelRunTracker.ResetRunForExplicitRestart();
         SceneTransitionManager.LoadScene(0);
     }
 

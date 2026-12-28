@@ -33,15 +33,17 @@ public class LevelFinish : MonoBehaviour
 
         yield return new WaitForSeconds(delayBeforeNextScene);
 
-        // 3. الانتقال للمرحلة التالية إذا كانت مضافة في Build Profiles، أو العودة للقائمة الرئيسية
+        // 3. تسجيل زمن الإنجاز وفتح شاشة ملخص المرحلة
+        int completedBuildIndex = SceneManager.GetActiveScene().buildIndex;
         int nextSceneIndex = currentLevelNumber + 1;
-        if (nextSceneIndex < SceneManager.sceneCountInBuildSettings)
-        {
-            SceneTransitionManager.LoadScene(nextSceneIndex);
-        }
-        else
-        {
-            SceneTransitionManager.LoadScene(0); // العودة إلى MainMenu بعد إنهاء آخر مرحلة مبنية
-        }
+        bool hasNextLevel = nextSceneIndex < SceneManager.sceneCountInBuildSettings;
+        bool isHardcore = HardcoreMode.IsHardcoreActive;
+
+        LevelRunTracker.RecordLevelCompletion(completedBuildIndex, isHardcore, out float previousBest, out bool isNewRecord);
+        float runTime = LevelRunTracker.ElapsedTime;
+        float bestTime = isNewRecord ? runTime : previousBest;
+        int deaths = LevelRunTracker.DeathCount;
+
+        LevelSummaryUI.Show(completedBuildIndex, nextSceneIndex, hasNextLevel, runTime, bestTime, isNewRecord, deaths, isHardcore);
     }
 }

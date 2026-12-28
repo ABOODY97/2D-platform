@@ -112,6 +112,7 @@ public class PlayerHealth : MonoBehaviour
             return;
 
         if (HardcoreMode.IsHardcoreActive){
+            LevelRunTracker.NotifyPlayerDeath();
             HardcoreMode.HandleHardcoreDeath();
             return;}
 
@@ -155,6 +156,7 @@ public class PlayerHealth : MonoBehaviour
         if (isDead) return;
         isDead = true;
         isLowHealth = false;
+        LevelRunTracker.NotifyPlayerDeath();
 
         StopAllCoroutines();
         if (heartsRect != null) heartsRect.anchoredPosition = heartsOriginalPos;

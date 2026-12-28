@@ -82,6 +82,7 @@ public class HardcoreMode : MonoBehaviour
     {
         if (IsHardcoreActive)
         {
+            LevelRunTracker.ResetRunForExplicitRestart();
             SceneTransitionManager.LoadScene(1); // العودة الفورية إلى المرحلة الأولى
         }
     }
