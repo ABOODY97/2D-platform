@@ -207,7 +207,7 @@ public class PlayerHealth : MonoBehaviour
         }
         else
         {
-            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+            SceneTransitionManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
     }
 

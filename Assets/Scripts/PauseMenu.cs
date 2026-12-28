@@ -179,23 +179,23 @@ public class PauseMenu : MonoBehaviour
 
     public void RestartLevel()
     {
-        IsPaused = false;
-        isAnimating = false;
-        Time.timeScale = 1f;
+        if (SceneTransitionManager.IsTransitioning) return;
+
+        isAnimating = true;
 
         if (HardcoreMode.IsHardcoreActive)
-            SceneManager.LoadScene(1);
+            SceneTransitionManager.LoadScene(1);
         else
-            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+            SceneTransitionManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
     public void LoadMainMenu()
     {
-        IsPaused = false;
-        isAnimating = false;
-        Time.timeScale = 1f;
+        if (SceneTransitionManager.IsTransitioning) return;
+
+        isAnimating = true;
         HardcoreMode.IsHardcoreActive = false;
-        SceneManager.LoadScene(0);
+        SceneTransitionManager.LoadScene(0);
     }
 
     // ================= إعدادات الجرافيك والفريمات والصوت =================

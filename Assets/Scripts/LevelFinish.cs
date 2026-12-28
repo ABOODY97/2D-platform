@@ -37,11 +37,11 @@ public class LevelFinish : MonoBehaviour
         int nextSceneIndex = currentLevelNumber + 1;
         if (nextSceneIndex < SceneManager.sceneCountInBuildSettings)
         {
-            SceneManager.LoadScene(nextSceneIndex);
+            SceneTransitionManager.LoadScene(nextSceneIndex);
         }
         else
         {
-            SceneManager.LoadScene(0); // العودة إلى MainMenu بعد إنهاء آخر مرحلة مبنية
+            SceneTransitionManager.LoadScene(0); // العودة إلى MainMenu بعد إنهاء آخر مرحلة مبنية
         }
     }
 }

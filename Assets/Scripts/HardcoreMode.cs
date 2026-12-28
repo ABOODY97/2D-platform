@@ -82,7 +82,7 @@ public class HardcoreMode : MonoBehaviour
     {
         if (IsHardcoreActive)
         {
-            SceneManager.LoadScene(1); // العودة الفورية إلى المرحلة الأولى
+            SceneTransitionManager.LoadScene(1); // العودة الفورية إلى المرحلة الأولى
         }
     }
 }

@@ -124,7 +124,7 @@ public class MainMenuManager : MonoBehaviour
     public void LoadLevel(int levelNumber)
     {
         if (levelNumber < SceneManager.sceneCountInBuildSettings)
-            SceneManager.LoadScene(levelNumber);
+            SceneTransitionManager.LoadScene(levelNumber);
         else
             Debug.LogWarning($"المرحلة {levelNumber} غير مضافة في Build Profiles!");
     }
