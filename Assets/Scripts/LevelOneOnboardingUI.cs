@@ -10,6 +10,7 @@ public class LevelOneOnboardingUI : MonoBehaviour
 
     private bool isActiveOnLevel1 = false;
     private bool completedThisSession = false;
+    private bool isStompHintActive = false;
     private int currentStep = 0;
     private bool hasMoved = false;
     private bool hasJumped = false;
@@ -25,6 +26,7 @@ public class LevelOneOnboardingUI : MonoBehaviour
 
     private const float Step2AutoFadeSeconds = 8f;
     private const float FadeDuration = 0.25f;
+    private const string StompHintText = "Stomp on an enemy's head to defeat it!";
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void AutoInitialize()
@@ -102,6 +104,8 @@ public class LevelOneOnboardingUI : MonoBehaviour
             isTransitioningStep = false;
         }
 
+        isStompHintActive = false;
+
         if (scene.buildIndex == 0)
         {
             // Reset onboarding hints when returning to MainMenu
@@ -128,9 +132,36 @@ public class LevelOneOnboardingUI : MonoBehaviour
         SetPillVisible(true);
     }
 
+    public static void SetStompHintActive(bool active)
+    {
+        if (instance == null || !instance.isActiveOnLevel1)
+            return;
+
+        if (instance.isStompHintActive == active)
+            return;
+
+        instance.isStompHintActive = active;
+
+        if (instance.transitionRoutine != null)
+        {
+            instance.StopCoroutine(instance.transitionRoutine);
+            instance.transitionRoutine = null;
+            instance.isTransitioningStep = false;
+        }
+
+        if (active)
+        {
+            instance.transitionRoutine = instance.StartCoroutine(instance.ShowStompHintRoutine());
+        }
+        else
+        {
+            instance.transitionRoutine = instance.StartCoroutine(instance.RestoreAfterStompRoutine());
+        }
+    }
+
     void Update()
     {
-        if (!isActiveOnLevel1 || completedThisSession)
+        if (!isActiveOnLevel1 || (completedThisSession && !isStompHintActive))
         {
             SetPillVisible(false);
             return;
@@ -144,7 +175,7 @@ public class LevelOneOnboardingUI : MonoBehaviour
 
         SetPillVisible(true);
 
-        if (isTransitioningStep)
+        if (isTransitioningStep || isStompHintActive)
             return;
 
         if (currentStep == 0)
@@ -226,6 +257,56 @@ public class LevelOneOnboardingUI : MonoBehaviour
 
         completedThisSession = true;
         SetPillVisible(false);
+        isTransitioningStep = false;
+        transitionRoutine = null;
+    }
+
+    private IEnumerator ShowStompHintRoutine()
+    {
+        isTransitioningStep = true;
+
+        bool wasVisible = pillRoot != null && pillRoot.activeSelf && pillGroup != null && pillGroup.alpha > 0.01f;
+        if (wasVisible)
+        {
+            yield return FadeAlpha(pillGroup.alpha, 0f, FadeDuration);
+        }
+
+        if (hintText != null)
+            hintText.text = StompHintText;
+
+        if (!PauseMenu.IsPaused && !LevelSummaryUI.IsOpen && !SceneTransitionManager.IsTransitioning)
+            SetPillVisible(true);
+
+        if (pillGroup != null)
+            yield return FadeAlpha(wasVisible ? 0f : pillGroup.alpha, 1f, FadeDuration);
+
+        isTransitioningStep = false;
+        transitionRoutine = null;
+    }
+
+    private IEnumerator RestoreAfterStompRoutine()
+    {
+        isTransitioningStep = true;
+
+        bool wasVisible = pillRoot != null && pillRoot.activeSelf;
+        if (wasVisible && pillGroup != null && pillGroup.alpha > 0.01f)
+        {
+            yield return FadeAlpha(pillGroup.alpha, 0f, FadeDuration);
+        }
+
+        if (completedThisSession)
+        {
+            SetPillVisible(false);
+        }
+        else
+        {
+            UpdateStepText(currentStep);
+            if (!PauseMenu.IsPaused && !LevelSummaryUI.IsOpen && !SceneTransitionManager.IsTransitioning)
+                SetPillVisible(true);
+
+            yield return FadeAlpha(0f, 1f, FadeDuration);
+        }
+
         isTransitioningStep = false;
         transitionRoutine = null;
     }

@@ -66,6 +66,8 @@ public class EndermanEnemy : MonoBehaviour
     private bool hasGroundAhead = true;
     private bool isPreparingBlink = false;
 
+    public bool IsDead => isDead;
+
     private float blinkTimer = 1.5f;
     private float stepJumpTimer = 0f;
     private float separationTimer = 0f;
@@ -524,6 +526,7 @@ public class EndermanEnemy : MonoBehaviour
     {
         if (isDead) return;
         isDead = true;
+        EnemyStompHintIndicator.NotifyEnemyStompKilled();
         isPreparingBlink = false;
         StopAllCoroutines();
 

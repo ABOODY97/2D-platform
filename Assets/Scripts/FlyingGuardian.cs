@@ -58,6 +58,8 @@ public class FlyingGuardian : MonoBehaviour
     private float hurtInvincibilityTimer = 0f;
     private bool isDead = false;
 
+    public bool IsDead => isDead;
+
     private Color originalColor = Color.white;
     private Coroutine activeActionCoroutine;
 
@@ -396,6 +398,7 @@ public class FlyingGuardian : MonoBehaviour
     {
         if (isDead) return;
         isDead = true;
+        EnemyStompHintIndicator.NotifyEnemyStompKilled();
 
         if (activeActionCoroutine != null)
             StopCoroutine(activeActionCoroutine);
